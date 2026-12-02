@@ -24,6 +24,8 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            // The app is only sideloaded onto own devices, so the debug key lets release installs update debug ones in place
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
