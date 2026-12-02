@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
@@ -32,8 +34,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.dominikgold.tonka.designsystem.DietBadgeChip
 import com.dominikgold.tonka.domain.IndexedRecipe
@@ -114,7 +120,7 @@ fun LinkRecipeSheet(
     }
 }
 
-// A linked line keeps amount, preparation, group and variant scope; its name always follows the linked recipe
+// A linked line keeps amount, group and variant scope; its name always follows the linked recipe
 @Composable
 fun LinkedRecipeLineEditor(
     line: IngredientLine,
@@ -122,7 +128,9 @@ fun LinkedRecipeLineEditor(
     sections: List<RecipeSection>,
     actions: RecipeEditorActions,
     dragHandle: @Composable () -> Unit,
+    onDone: () -> Unit,
 ) {
+    val unitFocus = remember { FocusRequester() }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
@@ -152,6 +160,8 @@ fun LinkedRecipeLineEditor(
                     label = { Text("Amount") },
                     placeholder = { Text("1") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { unitFocus.requestFocus() }),
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedTextField(
@@ -160,17 +170,13 @@ fun LinkedRecipeLineEditor(
                     label = { Text("Unit") },
                     placeholder = { Text("batch") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onDone() }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(unitFocus),
                 )
             }
-            OutlinedTextField(
-                value = line.preparation,
-                onValueChange = { actions.onLinePreparationChanged(line.id, it) },
-                label = { Text("Note") },
-                placeholder = { Text("blind-baked") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(selected = line.isOptional, onClick = { actions.onLineOptionalToggled(line.id) }, label = { Text("Optional") })
                 if (sections.isNotEmpty()) {

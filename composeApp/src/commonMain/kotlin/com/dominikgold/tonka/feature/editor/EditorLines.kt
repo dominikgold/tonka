@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
@@ -35,10 +37,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dominikgold.tonka.designsystem.IngredientPickerDialog
 import com.dominikgold.tonka.designsystem.IngredientSuggestions
@@ -46,6 +54,7 @@ import com.dominikgold.tonka.designsystem.ReorderableColumn
 import com.dominikgold.tonka.designsystem.SectionCard
 import com.dominikgold.tonka.domain.IngredientGraph
 import com.dominikgold.tonka.model.IngredientLine
+import com.dominikgold.tonka.model.LineId
 import com.dominikgold.tonka.model.RecipeSection
 import com.dominikgold.tonka.model.RecipeSnapshot
 import com.dominikgold.tonka.model.RecipeVariant
@@ -61,7 +70,8 @@ fun IngredientsCard(
 ) {
     var isShowingPasteDialog by remember { mutableStateOf(false) }
     var isShowingSectionDialog by remember { mutableStateOf(false) }
-    var isShowingLinkSheet by remember { mutableStateOf(false) }
+    var linkingLineId by remember { mutableStateOf<LineId?>(null) }
+    val focusManager = LocalFocusManager.current
 
     SectionCard(title = "Ingredients") {
         SectionsRow(snapshot.sections, actions, onAddClicked = { isShowingSectionDialog = true })
@@ -70,22 +80,32 @@ fun IngredientsCard(
             key = { it.id.value },
             onMove = actions::onLineMoved,
         ) { line, dragHandle ->
-            if (line.linkedRecipeId != null) {
-                LinkedRecipeLineEditor(
+            // Keyed on the linked recipe so the line collapses right after a recipe is picked for it
+            var isEditing by rememberSaveable(line.linkedRecipeId?.value) { mutableStateOf(line.displayName.isBlank()) }
+            // Without clearing first, removing the focused field hands focus and the keyboard to another field
+            val onDone = {
+                focusManager.clearFocus()
+                isEditing = false
+            }
+            when {
+                !isEditing -> CollapsedLine(line, dragHandle, onClick = { isEditing = true })
+                line.linkedRecipeId != null -> LinkedRecipeLineEditor(
                     line = line,
                     variants = snapshot.variants,
                     sections = snapshot.sections,
                     actions = actions,
                     dragHandle = dragHandle,
+                    onDone = onDone,
                 )
-            } else {
-                LineEditor(
+                else -> LineEditor(
                     line = line,
                     graph = graph,
                     variants = snapshot.variants,
                     sections = snapshot.sections,
                     actions = actions,
                     dragHandle = dragHandle,
+                    onLinkRecipeClicked = { linkingLineId = line.id },
+                    onDone = onDone,
                 )
             }
         }
@@ -95,25 +115,20 @@ fun IngredientsCard(
                 Spacer(Modifier.width(4.dp))
                 Text("Add ingredient")
             }
-            TextButton(onClick = { isShowingLinkSheet = true }) {
-                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Link recipe")
-            }
             TextButton(onClick = { isShowingPasteDialog = true }) { Text("Paste lines") }
         }
     }
 
-    if (isShowingLinkSheet) {
+    linkingLineId?.let { lineId ->
         LinkRecipeSheet(
             state = recipeLinks,
             onQueryChanged = actions::onLinkQueryChanged,
             onRecipePicked = { recipeId ->
-                isShowingLinkSheet = false
-                actions.onRecipeLinked(recipeId)
+                linkingLineId = null
+                actions.onRecipeLinked(lineId, recipeId)
             },
             onDismiss = {
-                isShowingLinkSheet = false
+                linkingLineId = null
                 actions.onLinkQueryChanged("")
             },
         )
@@ -185,6 +200,47 @@ private fun SectionsRow(
 }
 
 @Composable
+private fun CollapsedLine(
+    line: IngredientLine,
+    dragHandle: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val isLinkedRecipe = line.linkedRecipeId != null
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
+            dragHandle()
+            if (isLinkedRecipe) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.MenuBook,
+                    contentDescription = "Linked recipe",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                line.composedText().ifBlank { "Empty ingredient" },
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isLinkedRecipe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (line.isOptional) {
+                Text("optional", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun LineEditor(
     line: IngredientLine,
     graph: IngredientGraph,
@@ -192,9 +248,13 @@ private fun LineEditor(
     sections: List<RecipeSection>,
     actions: RecipeEditorActions,
     dragHandle: @Composable () -> Unit,
+    onLinkRecipeClicked: () -> Unit,
+    onDone: () -> Unit,
 ) {
     var isNameFocused by remember { mutableStateOf(false) }
     var isShowingAlternativePicker by remember { mutableStateOf(false) }
+    val unitFocus = remember { FocusRequester() }
+    val nameFocus = remember { FocusRequester() }
     val ingredient = graph[line.ingredientId]
 
     Card(
@@ -209,6 +269,8 @@ private fun LineEditor(
                     onValueChange = { actions.onLineAmountChanged(line.id, it) },
                     label = { Text("Amount") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { unitFocus.requestFocus() }),
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedTextField(
@@ -216,7 +278,11 @@ private fun LineEditor(
                     onValueChange = { actions.onLineUnitChanged(line.id, it) },
                     label = { Text("Unit") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { nameFocus.requestFocus() }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(unitFocus),
                 )
                 IconButton(onClick = { actions.onLineRemoved(line.id) }) {
                     Icon(Icons.Rounded.Delete, contentDescription = "Remove ingredient line")
@@ -246,8 +312,11 @@ private fun LineEditor(
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.outlineVariant)
                     }
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(nameFocus)
                     .onFocusChanged { isNameFocused = it.isFocused },
             )
             if (isNameFocused && ingredient == null && line.displayName.isNotBlank()) {
@@ -258,13 +327,6 @@ private fun LineEditor(
                     onCreateClicked = { actions.onLineIngredientCreated(line.id, it) },
                 )
             }
-            OutlinedTextField(
-                value = line.preparation,
-                onValueChange = { actions.onLinePreparationChanged(line.id, it) },
-                label = { Text("Preparation") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(selected = line.isOptional, onClick = { actions.onLineOptionalToggled(line.id) }, label = { Text("Optional") })
                 FilterChip(selected = line.isKey, onClick = { actions.onLineKeyToggled(line.id) }, label = { Text("Key ingredient") })
@@ -272,6 +334,11 @@ private fun LineEditor(
                     SectionDropdown(sections, line.sectionId) { actions.onLineSectionSelected(line.id, it) }
                 }
                 AssistChip(onClick = { isShowingAlternativePicker = true }, label = { Text("Add alternative") })
+                AssistChip(
+                    onClick = onLinkRecipeClicked,
+                    label = { Text("Link recipe") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
             }
             if (line.alternatives.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -39,14 +39,13 @@ interface RecipeEditorActions {
     fun onAddLineClicked(sectionId: SectionId?)
     fun onAddLinesFromText(text: String, sectionId: SectionId?)
     fun onLinkQueryChanged(query: String)
-    fun onRecipeLinked(recipeId: RecipeId)
+    fun onRecipeLinked(lineId: LineId, recipeId: RecipeId)
     fun onLineAmountChanged(lineId: LineId, amount: String)
     fun onLineUnitChanged(lineId: LineId, unit: String)
     fun onLineNameChanged(lineId: LineId, name: String)
     fun onLineIngredientPicked(lineId: LineId, ingredientId: IngredientId)
     fun onLineIngredientCreated(lineId: LineId, name: String)
     fun onLineUnlinked(lineId: LineId)
-    fun onLinePreparationChanged(lineId: LineId, preparation: String)
     fun onLineOptionalToggled(lineId: LineId)
     fun onLineKeyToggled(lineId: LineId)
     fun onLineVariantToggled(lineId: LineId, variantId: VariantId)
@@ -117,14 +116,13 @@ object FakeRecipeEditorActions : RecipeEditorActions {
     override fun onAddLineClicked(sectionId: SectionId?) {}
     override fun onAddLinesFromText(text: String, sectionId: SectionId?) {}
     override fun onLinkQueryChanged(query: String) {}
-    override fun onRecipeLinked(recipeId: RecipeId) {}
+    override fun onRecipeLinked(lineId: LineId, recipeId: RecipeId) {}
     override fun onLineAmountChanged(lineId: LineId, amount: String) {}
     override fun onLineUnitChanged(lineId: LineId, unit: String) {}
     override fun onLineNameChanged(lineId: LineId, name: String) {}
     override fun onLineIngredientPicked(lineId: LineId, ingredientId: IngredientId) {}
     override fun onLineIngredientCreated(lineId: LineId, name: String) {}
     override fun onLineUnlinked(lineId: LineId) {}
-    override fun onLinePreparationChanged(lineId: LineId, preparation: String) {}
     override fun onLineOptionalToggled(lineId: LineId) {}
     override fun onLineKeyToggled(lineId: LineId) {}
     override fun onLineVariantToggled(lineId: LineId, variantId: VariantId) {}

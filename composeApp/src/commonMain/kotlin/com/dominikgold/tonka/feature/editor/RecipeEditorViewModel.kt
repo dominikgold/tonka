@@ -275,18 +275,18 @@ class RecipeEditorViewModel(
         linkQuery.value = query
     }
 
-    override fun onRecipeLinked(recipeId: RecipeId) {
+    // Ingredient-only details are cleared since the linked line editor can't show or change them
+    override fun onRecipeLinked(lineId: LineId, recipeId: RecipeId) {
         val recipe = indexProvider.index.value[recipeId] ?: return
         linkQuery.value = ""
-        updateSnapshot { snapshot ->
-            snapshot.copy(
-                lines = snapshot.lines + IngredientLine(
-                    id = LineId.new(),
-                    sectionId = snapshot.lines.lastOrNull()?.sectionId,
-                    rawText = "",
-                    displayName = recipe.title,
-                    linkedRecipeId = recipe.id,
-                ),
+        updateLine(lineId) { line ->
+            line.copy(
+                rawText = "",
+                displayName = recipe.title,
+                linkedRecipeId = recipe.id,
+                ingredientId = null,
+                isKey = false,
+                alternatives = emptyList(),
             )
         }
     }
@@ -323,8 +323,6 @@ class RecipeEditorViewModel(
     }
 
     override fun onLineUnlinked(lineId: LineId) = updateLine(lineId) { it.copy(ingredientId = null) }
-
-    override fun onLinePreparationChanged(lineId: LineId, preparation: String) = updateLine(lineId) { it.copy(preparation = preparation) }
 
     override fun onLineOptionalToggled(lineId: LineId) = updateLine(lineId) { it.copy(isOptional = !it.isOptional) }
 
